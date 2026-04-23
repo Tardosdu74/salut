@@ -1,0 +1,546 @@
+/**
+ * @projectDescription jsinterface_loader.js
+ * Javascript EDUCADHOC jsinterface loader.
+ *
+ * @author Vincent Baugé
+ * @version 0.1
+ *
+ */
+ 
+ /**
+ * Modifié par André Violante (Publilog)
+ * ajout du code de epub-editable?js dans la fonction "process"
+ *
+ */
+ 
+"use strict";
+ 
+ 
+(function () {
+    var windowLoaded = false;
+ 
+    jQuery(window).on("load", function () {
+        windowLoaded = true;
+    });
+ 
+    jQuery(function ($) {
+  
+  
+        /**********************************************************************
+         *                              Loader
+         *********************************************************************/
+        // --------------------------JSInterface loader-------------------------------
+        // 
+        // 
+          var JSInterfaceWaiter = function() {
+ 
+            var _firstCall = +new Date(),
+              _this = this,
+              _TIMEOUT = 50;
+ 
+            this.ready = function(cb) {
+              console.log("JSInterfaceWaiter ready");  
+                if(window.parent.JSInterface){
+                    console.log("getting jsinterface from parent");
+                    window.JSInterface = window.parent.JSInterface;
+                }              
+              if (window.JSInterface) {
+                if (window.JSInterface.isENEAndroid) { // for ENE android, wait for wrapper to have been defined
+                  if (window.nativeJSInterface) {
+                    cb(window.JSInterface);
+                    return;
+                  }
+                } else {
+ 
+                  cb(window.JSInterface);
+                  return;
+                }
+              }
+ 
+              if (+new Date() - _firstCall > _TIMEOUT) {
+                //console.log('ContentsController->JSInterface timeout have been reached');
+                cb();
+              } else {
+                setTimeout(_this.ready.bind(this, cb), 50);
+              }
+            };
+ 
+          };
+ 
+          window.JSInterfaceReady = (new JSInterfaceWaiter()).ready;
+ 
+        // --------------------------END JSInterface loader-------------------------------
+ 
+        // --------------------------------------------------------------------
+        // Ensure JSInterface is Available
+        if (!windowLoaded) {
+            $(window).on("load", function() {
+                JSInterfaceReady(function(JSInterface) { 
+					setTimeout(function() {
+						process(); 
+					}, 150);
+				});
+            });
+        } else {
+            JSInterfaceReady(function(JSInterface) { 
+					setTimeout(function() {
+						process(); 
+					}, 150);
+				});
+        }
+ 
+ 
+        // --------------------------------------------------------------------
+        function process() {
+            // Initialize and implement your code here 
+
+		    var loadZEDIT = function () {
+				$('.zedit').each(function() {
+					var $this = $(this);
+					if (window.JSInterface != undefined && window.JSInterface.loadContext != undefined) {
+						// load content from reader
+						var text = window.JSInterface.loadContext($this.attr('id'), ZoneEditableToolbar.setText);
+						// for ENE version returning directly a value and not supporting js callbacks (android) 
+						if(text != undefined){
+							ZoneEditableToolbar.setText($this.attr('id'), text);
+							}	 
+						}		
+					});
+				};
+
+
+		    var loadCHECKBOX = function () {
+				$('.checkbox').each(function() {
+					var $this = $(this);
+					if (window.JSInterface != undefined && window.JSInterface.loadContext != undefined) {
+						var text = window.JSInterface.loadContext($this.attr('id'), CheckBoxManager.setCheck);
+						if(text != undefined){
+							CheckBoxManager.setCheck($this.attr('id'), text);
+							}	 
+						}		
+					});
+				};
+
+
+			function handleMessage (event) {
+				// Attention : ici normalement il devrait y avoir simplement "player_popin_closed"
+				// Educadhoc Desktop Windows envoie "player_audio_closed" (avec param vide) TODO Educadhoc
+				if ( (event.data.eventType === 'player_popin_closed' ) || (event.data.eventType === 'player_audio_closed' ) ){
+					loadZEDIT();
+					loadCHECKBOX();
+					}
+				}
+
+			window.addEventListener("message", handleMessage, true);
+			
+			
+			// Ici je place tout ce qu'il y avait dans epub-editable.js (qui n'est plus chargé)
+			// en rajoutant la gestion des keyup le sélecteur '.zedit.inpopin' (zedit dans un popoin)
+			// Les zedit en popin ont les même id que dans les pages
+			
+			
+			var ZoneEditableToolbar = new(function() {
+			  var _zetoolbar = this,
+				_$document = $(document);
+
+
+			  this.getClickEvent = function() {
+					return 'onclick' in document ? 'click' : ('ontouchend' in document ? 'touchend' : 'mouseup');
+				  };
+
+			  var _clickEvent = _zetoolbar.getClickEvent(),
+				_bindTouchcancel = function(target) {};
+
+			  /* Public interface */
+			  this.initWithTarget = function(target) {
+
+					this.editable = target;
+					//this.medium = new Medium({ element: target  });
+
+					// restore eventual previously hidden text
+					var clone = $("#"+$(_zetoolbar.editable).attr('id')+"_bk");
+					if(clone.length != 0) {
+
+						$(_zetoolbar.editable).text(clone.text());
+						clone.remove();					
+
+					}
+					// save hidden status to reader
+					 if (window.JSInterface != undefined && window.JSInterface.saveContext != undefined) {
+						 if (window.android.isAndroidDevice) {
+							window.JSInterface.saveContext($(_zetoolbar.editable).attr('id')+"_hidden", "no", "ZoneEditableToolbar.notify");	
+						 }
+						 else {
+							window.JSInterface.saveContext($(_zetoolbar.editable).attr('id')+"_hidden", "no", ZoneEditableToolbar.notify);	
+						}
+					 }
+
+					if($("#empty_zedit").length == 0) {
+
+						$('body').append("<div id='empty_zedit'></div>");	
+						$("#empty_zedit").on('click', function(evt) {
+
+							// hide the text by cloning the section (to savethe text) and removing the text of the real one
+							var clone = $(_zetoolbar.editable).clone();
+							clone.attr('id', $(_zetoolbar.editable).attr('id')+"_bk");
+							clone.appendTo($(_zetoolbar.editable).parent());
+							clone.hide();
+							$(_zetoolbar.editable).text("");
+
+							// save hidden status to reader
+							 if (window.JSInterface != undefined && window.JSInterface.saveContext != undefined) {
+								 if (window.android.isAndroidDevice) {
+									window.JSInterface.saveContext($(_zetoolbar.editable).attr('id')+"_hidden", "yes", "ZoneEditableToolbar.notify");	
+								 }
+								 else {
+									window.JSInterface.saveContext($(_zetoolbar.editable).attr('id')+"_hidden", "yes", ZoneEditableToolbar.notify);	
+								}
+							 }
+
+							
+						});	
+					}
+
+					setTimeout(function() {
+
+						$('#empty_zedit').show();
+				//		$("#empty_zedit").offset({ top:$(target).offset().top-15, left: $(target).offset().left + $(target).width()-15});
+						$("#empty_zedit").offset({ top:$(target).offset().top-30, left: $(target).offset().left -30});
+
+					}, 200);
+
+			  };
+
+			  this.setText = function(key, text) {
+
+					_$document.find('#' + key).html(text);  	
+									
+
+			  };
+
+			  this.setHidden = function(key, text) {
+
+				if(text == "yes"){
+
+					// hide the text by cloning the section (to savethe text) and removing the text of the real one
+					var clone = _$document.find('#' + key.replace("_hidden","")).clone();
+					clone.attr('id',_$document.find('#' + key.replace("_hidden","")).attr('id')+"_bk");
+					clone.appendTo(_$document.find('#' + key.replace("_hidden","")).parent());
+					clone.hide();
+					_$document.find('#' + key.replace("_hidden","")).text("");
+
+				}
+
+			  };
+
+
+			  this.notify = function(key, text) {
+
+			  };
+
+			  
+			  this.close = function() {
+
+					setTimeout(function() {
+
+						_$document.find('#empty_zedit').hide();
+
+					}, 100);
+			 
+			  };
+
+			})();
+
+			window.ZoneEditableToolbar = ZoneEditableToolbar;
+
+			var CheckBoxManager = new(function() {
+			  var _checkbox = this,
+				_$document = $(document);
+
+			  this.getClickEvent = function() {
+					return 'onclick' in document ? 'click' : ('ontouchend' in document ? 'touchend' : 'mouseup');
+				  };
+
+			  var _clickEvent = _checkbox.getClickEvent(),
+				_bindTouchcancel = function(target) {};
+
+			  /* Public interface */
+			  this.initWithTarget = function(target) {
+			  };
+
+			  this.setCheck = function(key, text) {
+					_$document.find('#' + key).attr('data-check',text);  	
+			  };
+			  
+			  this.notify = function(key, text) {
+			  };
+			  
+
+			})();
+
+			window.CheckBoxManager = CheckBoxManager;
+
+
+			// Populate fileds with ENE saved data
+			var _clickEvent = window.Interactivity.getClickEvent();
+		
+			$('.zedit').focusin(function() {
+				ZoneEditableToolbar.initWithTarget(this);
+				var $this = $(this);
+
+				// notify reader that an input enter in focus (for virtual keyboard managment on tablets)
+				 if (window.JSInterface != undefined) {
+
+					 if (window.JSInterface.notifyInputFocusin != undefined) {
+						// save context to reader
+						if (window.android.isAndroidDevice){
+
+							// send component screen position
+							
+							window.JSInterface.notifyInputFocusin($this.attr('id'), parseInt($this.offset().top), parseInt($this.height()), parseInt($(window).height()));	
+						}
+						else {
+							window.JSInterface.notifyInputFocusin($this.attr('id'));	
+						}	
+					 }
+					
+				 }
+
+
+			}).focusout(function() {
+				var $this = $(this);
+				
+				ZoneEditableToolbar.close();
+
+				if (window.JSInterface != undefined) {
+
+					if (window.JSInterface.saveContext != undefined) {
+						// save context to reader
+						if (window.android.isAndroidDevice) {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), "ZoneEditableToolbar.notify");	
+						}
+						else {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), ZoneEditableToolbar.notify);	
+						}
+					}
+
+					// notify reader that an input leave the focus (for virtual keyboard managment on tablets)
+					if (window.JSInterface.notifyInputFocusout != undefined) {
+						// save context to reader
+						window.JSInterface.notifyInputFocusout($this.attr('id'));	
+					}
+					
+				 }
+				
+				 
+				 
+			}).keypress(function() {
+				var $this = $(this);
+				
+				ZoneEditableToolbar.close();
+
+				if (window.JSInterface != undefined) {
+
+					if (window.JSInterface.saveContext != undefined) {
+						// save context to reader
+						if (window.android.isAndroidDevice) {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), "ZoneEditableToolbar.notify");	
+						}
+						else {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), ZoneEditableToolbar.notify);	
+						}
+					}
+
+					// notify reader that an input leave the focus (for virtual keyboard managment on tablets)
+					if (window.JSInterface.notifyInputFocusout != undefined) {
+						// save context to reader
+						window.JSInterface.notifyInputFocusout($this.attr('id'));	
+					}
+					
+				 }
+				
+				 
+				 
+			});
+
+
+			// On gère chaque keyup afin de mettra à jour automatiquement le Widget en mode popin
+			// car focusou n'est pas émis lors de la fermeture
+			//
+			$('.zedit.inpopin').keyup(function() {
+				var $this = $(this);
+				ZoneEditableToolbar.close();
+				if (window.JSInterface != undefined) {
+					if (window.JSInterface.saveContext != undefined) {
+						// save context to reader
+						if (window.android.isAndroidDevice) {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), "ZoneEditableToolbar.notify");	
+						}
+						else {
+							window.JSInterface.saveContext($this.attr('id'), $this.text(), ZoneEditableToolbar.notify);	
+						}
+					}
+					// notify reader that an input leave the focus (for virtual keyboard managment on tablets)
+					if (window.JSInterface.notifyInputFocusout != undefined) {
+						// save context to reader
+						window.JSInterface.notifyInputFocusout($this.attr('id'));	
+					}
+				 }
+				
+				
+				 
+			});
+			
+
+			$('.checkbox').click(function() {
+				var $this = $(this);
+				if (window.JSInterface != undefined) {
+					if (window.JSInterface.saveContext != undefined) {
+						if ($this.attr('data-check') == 'on') {$this.attr('data-check','off');} else {$this.attr('data-check','on');}
+						if (window.android.isAndroidDevice) {
+							window.JSInterface.saveContext($this.attr('id'), $this.attr('data-check'), "CheckBoxManager.notify");	
+						}
+						else {
+							window.JSInterface.saveContext($this.attr('id'), $this.attr('data-check'), CheckBoxManager.notify);	
+						}
+					}
+					if (window.JSInterface.notifyInputFocusout != undefined) {
+						window.JSInterface.notifyInputFocusout($this.attr('id'));	
+					}
+				 }
+			});
+
+			// Chargeur des "contextmenu" (Publilog)
+			//
+			$('.appelmediamulti').each(function() {
+				var $this = $(this);	
+				var id = '#' + $this.attr('id');
+				var itemsstr = '{\n';
+				var cpt = 0;
+				// Find <div> children
+				var $divs = $this.find("div");
+				var maxsize = $divs.length;
+				// Prepare JSON string, itemsstr, for contextmenu initialization
+				$divs.each(function() {
+					var $div = $(this)
+					var type = $div.attr('data-type');
+					var title = $div.attr('data-title');
+					itemsstr += '"' + cpt + '"' + ' : ' + '{"name": "' + title + '", "className":"PDF2FLMenuItem"}';
+					cpt++;
+					if (cpt < maxsize) itemsstr += ',\n'; else itemsstr += '\n';
+				});
+				itemsstr += '}'
+				// Create object from string
+				var items = $.parseJSON(itemsstr);
+				$.contextMenu({
+					selector: id, 
+					trigger:'left',
+					position: function (opt, x, y) { // position menu
+						var offset;
+						// determine contextMenu position
+						if (!x && !y) {
+							opt.determinePosition.call(this, opt.$menu);
+							return;
+						} else if (x === 'maintain' && y === 'maintain') {
+							// x and y must not be changed (after re-show on command click)
+							offset = opt.$menu.position();
+						} else {
+							offset = { top: opt.$trigger[0].offsetTop, left: opt.$trigger[0].offsetLeft };
+						}
+
+						// Get viewport meta tag instead of $(window).width() / $(window).height()
+						// Due to bug in Educadhoc Desktop Windows in $(window).width() 
+						var viewportcontent = $('meta[name="viewport"]').attr("content");
+						var regexviewport = new RegExp(/width[ ]*=[ ]*(\d+)[ ]*\,[ ]*height[ ]*=[ ]*(\d+)/g);
+						var myArray;
+						var viewportwidth=$(window).width();
+						var viewportheight=$(window).height();
+						var matches;
+						if ((myArray = regexviewport.exec(viewportcontent)) != null)  
+							{  
+							  viewportwidth = myArray[1];
+							  viewportheight = myArray[2];
+							} 
+						matches = Array.from( viewportcontent.match(regexviewport) );
+
+						opt.$menu.css({'width': 'fit-content'});
+						var bottom = ($(window).scrollTop() + Number.parseFloat(viewportheight)),
+							right = ($(window).scrollLeft() + Number.parseFloat(viewportwidth)),
+							height = opt.$menu.outerHeight(),
+							width = opt.$menu.outerWidth();
+						// Debug div for Educadhoc Desktop Windows
+						//<div id='logviewer' style='position:absolute;top:200px;left:0px;margin:0px;padding:0px;width:1442px;height:2048px;background-color:yellow;font-size:100px;'></div>
+						//$( "#logviewer" ).html( "<p>" + $(window).width() + "</p><p>" + $(window).height() + "</p>" + "<p>" + viewportwidth + "</p><p>" + viewportheight + "</p>" );
+						// correct offset if viewport demands it
+
+						if (offset.top + height > bottom) {
+							offset.top -= height;
+						}
+						if (offset.top < 0) {
+							offset.top = 0;
+						}
+
+						if (offset.left + width > right) {
+							offset.left -= width;
+						}
+						if (offset.left < 0) {
+							offset.left = 0;
+						}
+						
+						opt.$menu.css(offset);
+						// console.log(offset) Offset are ok but the plugin force top to 0px 
+						// when menu is a the bottom of the page
+						// fix close layer size
+						setTimeout(function () {
+							$('#context-menu-layer').css({'width': '100%', 'height': '100%'});
+							opt.$menu.css(offset);
+						}, 10);
+					},
+					callback: function(key, options) {// keys are "1" "2" "3" ... 
+						var no = parseInt(key);
+						var a = $(this).find('[data-id]')[no];
+						var aa = $('#' + $(a).attr('data-id')); // Get <section> whose "id" is "data-id"
+						if ( aa.hasClass('renvoi') || aa.hasClass('renvoipage') ) {
+							aa = aa.find("a")[0];
+						}
+						aa.click(); // trigger click for that section
+						
+					},
+					items: items
+				});
+			});
+			
+			// Tooltips Loader : Tooltipster activation (Publilog)
+			//
+			$('.appelmedia.tooltip').each(function() {
+				var $this = $(this);
+				var $tooltipcontent = $this.find('.tooltipcontent')[0];
+				var id = '#' + $this.attr('id');
+				$this.tooltipster({
+					// Before display, close others
+					functionBefore: function(instance, helper){
+						var instances = $.tooltipster.instances();
+						$.each(instances, function (i, instance) {instance.option('animationDuration', 0);instance.close();});
+						},
+					theme: 'tooltipster-shadow',
+					maxWidth:400,
+					contentAsHTML:true,
+					// Set content
+					content: $tooltipcontent,
+					trigger: 'click'
+					});
+			});
+			
+			
+			loadZEDIT();
+			loadCHECKBOX();
+			// End Of Process
+			
+         }
+
+ 
+    });
+
+
+	
+})();

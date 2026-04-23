@@ -1,0 +1,30 @@
+/*
+ * postMessageInterfaceLink.js 1.1
+ *
+ * prevent all anchor links send postMessage to parent to handle navigation
+ *  
+ */
+
+/* get querystring param*/
+function getParameterByName(name) {
+  var match = RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+  return match && decodeURIComponent(match[1].replace(/\+/g, ' '));
+}
+
+/* links delegation */
+var interfaceMode = getParameterByName('interface');
+console.log('interface mode = ' + interfaceMode);
+if (interfaceMode === 'postMessage') {
+  console.log("delegate link navigation to parent");
+  document.addEventListener("DOMContentLoaded", function (event) {
+    var as = document.getElementsByTagName("a")
+    for (var i = 0; i < as.length; i++) {
+      as[i].addEventListener('click', function (event) {
+        event.preventDefault()
+        parent.postMessage({ eventType: 'openLink', href: this.href, source: window.location.href }, '*')
+      })
+    }
+  });
+} else {
+  console.log("let link navigation to normal");
+}

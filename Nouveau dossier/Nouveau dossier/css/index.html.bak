@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+    <head>
+		<link rel="stylesheet" href="styles.css"/>
+		<title>une premiere page html</title>
+		<meta charset="utf-8" />
+	</head>
+	<body>
+		<!--un commentaire-->
+		<h1>foot XXXXX</h1>
+		<ol type=I>
+			<h2><li>les record qui seront peut etres jamais battu</li></h2>
+		<p></p>
+			<h3><li>i am josé maurinio</li></h3>
+			<p>gagner la ligue des champion avec 3 club different</p>
+			<h3><li>zizou</li></h3>
+			<p>3 ligue des champion d'affiler</p>	
+				 <img src="mylivewallpapers.com-Mandalorian-Sparks-Star-Wars">
+			<h3><li>messi</li></h3>
+			<p>91 but en 1 année</p>	
+			<h3><li>ronaldo</li></h3>
+			<p>refuser de 10 club en un été</p>
+			<h3><li>robert lewandoski</li></h3>
+			<p>mettre 5 but en 9 minute</p>
+			<h3><li>le roi pelé</li></h3>
+			<p>3 coupe du monde</p>
+		</ol>
+		<p><a href="siiborg.space" target="_blank"> clique ici</a></p>
+		<!--ci dessous un paragraphe-->
+	</body>
+</html>

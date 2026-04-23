@@ -1,0 +1,15 @@
+<!DOCTIPE html>
+<html>
+    <head>
+		<title>JE s'apelle grooooot </title>
+		<meta charset="utf-8">
+	</head>
+	<body>
+		<!--un commentaire-->
+		<h1>star wars</h1>
+		<!--ci dessous un paragraphe-->
+		<h2> Histoire</h2>
+		<p>star wars est un film sortie ne 1977 dans les salle de cinéma qui a été écrire par george lucas. </p>
+		<p><a href="wikipedia.com" target="_blank"> clique ici</a> les origine de star wars</p>
+	</body>
+</html>

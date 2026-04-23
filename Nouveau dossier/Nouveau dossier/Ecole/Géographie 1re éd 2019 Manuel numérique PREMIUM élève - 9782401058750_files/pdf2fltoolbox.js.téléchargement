@@ -1,0 +1,15 @@
+/* Gestionnaire de bouton corrigé */
+function toggleState(item){
+    if ( $( item ).hasClass("on") ) {
+		$( item ).removeClass("on").addClass("off");
+		$( '#layer' ).hide();
+		$( '#nolayer' ).show();
+		$( item ).prop('title', 'Afficher le corrigé');
+		} 
+	else {
+		$( item ).removeClass("off").addClass("on");
+		$( '#layer' ).show();
+		$( '#nolayer' ).hide();
+		$( item ).prop('title', 'Masquer le corrigé');
+		}
+    }

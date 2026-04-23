@@ -1,0 +1,1248 @@
+//<![CDATA[
+/*
+    Interactivity in epubs pages
+    This files is included in each epubs using Reader JSInterface for playing interactivities :
+
+      window.JSInterface.audio(src);
+      window.JSInterface.video(src, html);            
+      window.JSInterface.analyse_images(html, dimensions.width, dimensions.height);
+      window.JSInterface.analyse_images(html);
+      window.JSInterface.download(url);
+      window.JSInterface.zoom_image(html, dimensions.width, dimensions.height);
+      window.JSInterface.zoom_image(html);
+      window.JSInterface.calques(html, dimensions.width, dimensions.height);
+      window.JSInterface.calques(html);
+      window.JSInterface.plans(html, dimensions.width, dimensions.height);
+      window.JSInterface.plans(html);
+      window.JSInterface.pdf(hrefs);
+      window.JSInterface.html(href);
+      window.JSInterface.save_qcm(saveQCMState());      
+      window.JSInterface.close();
+*/
+
+var Interactivity = function() {
+    var _interactivity = this,
+        // IE 9 & 10
+        _isIE = /*@cc_on !@*/ false && (document.documentMode > 8),
+        _$el,
+        _baseSize;
+
+    // IE 11
+    _isIE = Object.hasOwnProperty.call(window, 'ActiveXObject') && !window.ActiveXObject ? true : _isIE;
+
+    this.setBodyMargin = function($body, $element) {
+        console.error('This method is deprecated, please use centerContent($content) instead');
+        _interactivity.centerContent($body.find('.media'));
+    };
+
+    function _aspectRatioFit(srcWidth, srcHeight, maxWidth, maxHeight) {
+        var ratio = Math.min(maxWidth / srcWidth, maxHeight / srcHeight);
+        return {
+            width: srcWidth * ratio,
+            height: srcHeight * ratio
+        };
+    }
+
+    function _resizeCenter($element, baseSize, $window, appendPosition) {
+        var $window = $window || $(window);
+        windowSize = {
+            width: $window.width(),
+            height: $window.height()
+        };
+
+        var screenSize = _aspectRatioFit(baseSize.width, baseSize.height, windowSize.width, windowSize.height),
+            zoomRatio = screenSize.width / baseSize.width;
+
+        screenSize = {
+            width: Math.round(baseSize.width * zoomRatio),
+            height: Math.round(baseSize.height * zoomRatio)
+        };
+
+        var negativeZoomRatio = 1 / zoomRatio,
+            scale = Math.round(zoomRatio * 10000) / 10000,
+            zoomIsEnabled = typeof document.body.style.zoom != 'undefined',
+            originPosition = {
+                top: parseInt($element.attr('data-top'), 10) || 0,
+                left: parseInt($element.attr('data-left'), 10) || 0
+            },
+            position = !_isIE && zoomIsEnabled ? {
+                top: Math.round(negativeZoomRatio * ((windowSize.height - screenSize.height) / 2)),
+                left: Math.round(negativeZoomRatio * ((windowSize.width - screenSize.width) / 2))
+            } : {
+                top: Math.round((windowSize.height - screenSize.height) / 2),
+                left: Math.round((windowSize.width - screenSize.width) / 2)
+            };
+
+        $element.css({
+            top: position.top + (originPosition ? originPosition.top : 0),
+            left: position.left + (originPosition ? originPosition.left : 0)
+        });
+
+        if (zoomIsEnabled) {
+            $element.css({
+                zoom: zoomRatio
+            });
+        } else {
+            $element.css({
+                transform: 'scale(' + scale + ')',
+                'transform-origin': '0 0'
+            });
+        }
+    }
+
+    this.centerContent = function($content, $frame, width, height, firstTimeCenter) {
+        if ($content.length > 0) {
+            var contentSize = {
+                width: width,
+                height: height
+            };
+
+            firstTimeCenter = typeof firstTimeCenter == 'undefined' ? true : firstTimeCenter;
+
+            if (!width) {
+                contentSize.width = $content.data('width');
+            }
+            if (!height) {
+                contentSize.height = $content.data('height');
+            }
+
+            // center elements
+            $content.find('.appelanalyse, .appelcalque, img').each(function() {
+                var $this = $(this);
+                setTimeout(function() {
+                    if (firstTimeCenter) {
+                        // css('top') does not work on iOs, so get it from styles attributes
+                        var styles = $this.attr('style') ? $this.attr('style').split(';') : [],
+                            result = {};
+                        for (var i in styles) {
+                            var cssValues = styles[i].split(':');
+                            if (cssValues.length == 2) {
+                                result[cssValues[0].trim().toLowerCase()] = cssValues[1].trim();
+                            }
+                        }
+                        $this.attr('data-top', result.top || $this.css('top'));
+                        $this.attr('data-left', result.left || $this.css('left'));
+                    }
+                    _resizeCenter($this, contentSize, $frame);
+                });
+            });
+
+            // center elements when window resizes
+            if (firstTimeCenter) {
+                $(window)
+                    .unbind('resize.center')
+                    .bind('resize.center', function() {
+                        _interactivity.centerContent($content, $frame, contentSize.width, contentSize.height, false);
+                    });
+            }
+        }
+    };
+
+    this.bindTriggerDisplay = function($body, triggerClass, targetClass) {
+        $body.find('.' + triggerClass).each(function() {
+
+            var classes = $(this).attr('class').split(' ');
+
+            if (classes.length > 1) {
+
+                var selector = '';
+
+                for (var pos in classes) {
+                    var clazz = classes[pos];
+
+                    if (clazz !== triggerClass) {
+                        selector += ',div.' + targetClass + '.' + clazz;
+                    }
+                }
+                selector = selector.substring(1);
+
+                var $target = $body.find(selector);
+                $target.on(_interactivity.getClickEvent(), function(evt) {
+                    $(this).hide();
+                });
+
+                $(this).on(_interactivity.getClickEvent(), function(evt) {
+                    if ($target.is(':hidden')) {
+                        $target.show(.25);
+                    } else {
+                        $target.hide(.25);
+                    }
+                });
+
+            }
+
+        });
+    };
+
+    this.backgroundSize = function($body, $element) {
+        var width = $element.width(),
+            height = $element.height(),
+            elementRatio = width / height,
+
+            maxWidth = $body.width(),
+            maxHeight = $body.height(),
+            bodyRatio = maxWidth / maxHeight;
+
+        if (elementRatio > bodyRatio) {
+            width = maxWidth;
+            height = maxWidth / elementRatio;
+        } else {
+            width = maxHeight * elementRatio;
+            height = maxHeight;
+        }
+        return width + 'px ' + height + 'px';
+    };
+
+    this.bindToggleLegends = function($content, stackLegends) {
+        stackLegends = typeof stackLegends == 'undefined' ? true : stackLegends;
+
+        // find all legends in content
+        var $allLegends = $content.find('div.media p');
+
+        // find all toggle legend buttons
+        $content.find('.toggle-legend').each(function() {
+            var $toggle = $(this),
+                $currentLegend = $toggle.parent().find('p');
+
+            // if there is no legend to toggle, toggle the first one
+            if ($currentLegend.length === 0) {
+                $currentLegend = $($allLegends[0]);
+            }
+
+            // bind click / touch on toggle legend buttons
+            $toggle.on(_interactivity.getClickEvent(), function() {
+                $toggle.toggleClass('toggle-legend-hidden');
+                $currentLegend.toggle();
+                return false;
+            });
+
+        });
+
+        // realign text
+        if ($allLegends.length === 0) {
+            $content.find('.toggle-legend').remove();
+        } else if ($allLegends.length > 1 && stackLegends) {
+            // begin by one before last one and keep going back and moving them up
+            for (i = $allLegends.length - 2; i >= 0; i--) {
+                var $legend = $($allLegends.get(i));
+                var $lastLegend = $($allLegends.get(i + 1));
+                // position legend above last one
+                $legend.css({
+                    bottom: $lastLegend.outerHeight()
+                });
+            }
+        }
+    };
+
+    this.getClickEvent = function() {
+        return 'onclick' in document ? 'click' : ('ontouchend' in document ? 'touchend' : 'mouseup');
+    };
+
+};
+
+window.Interactivity = new Interactivity();
+
+/*
+ * jQuery Highlight Regex Plugin v0.1.2
+ *
+ * Based on highlight v3 by Johann Burkard
+ * http://johannburkard.de/blog/programming/javascript/highlight-javascript-text-higlighting-jquery-plugin.html
+ *
+ * (c) 2009-13 Jacob Rothstein
+ * MIT license
+ */
+(function(a) {
+    var b = function(c) {
+        if (!!c && !!c.childNodes) {
+            var d = a.makeArray(c.childNodes),
+                e = null;
+            a.each(d, function(a, d) { d.nodeType === 3 ? d.nodeValue === "" ? c.removeChild(d) : e !== null ? (e.nodeValue += d.nodeValue, c.removeChild(d)) : e = d : (e = null, d.childNodes && b(d)) }) } };
+    a.fn.highlightRegex = function(c, d) { typeof c == "object" && c.constructor.name !== "RegExp" && (d = c, c = undefined), typeof d == "undefined" && (d = {}), d.className = d.className || "highlight", d.tagType = d.tagType || "span", d.attrs = d.attrs || {}, typeof c == "undefined" || c.source === "" ? a(this).find(d.tagType + "." + d.className).each(function() { a(this).replaceWith(a(this).text()), b(a(this).parent().get(0)) }) : a(this).each(function() {
+            var e = a(this).get(0);
+            b(e), a.each(a.makeArray(e.childNodes), function(e, f) {
+                var g, h, i, j, k, l;
+                b(f);
+                if (f.nodeType == 3)
+                    while (f.data && (j = f.data.search(c)) >= 0) { k = f.data.slice(j).match(c)[0];
+                        if (k.length > 0) g = document.createElement(d.tagType), g.className = d.className, a(g).attr(d.attrs), l = f.parentNode, h = f.splitText(j), f = h.splitText(k.length), i = h.cloneNode(!0), g.appendChild(i), l.replaceChild(g, h);
+                        else break } else a(f).highlightRegex(c, d) }) });
+        return a(this) } })(jQuery)
+
+$(document).ready(function() {
+
+    //stop here if we are in the embedded reader functionnalities
+    if ($('body').hasClass('reader-embedded')) return;
+
+    function _isAppleDevice() {
+        return (
+            //Detect iPad
+            (navigator.userAgent.match(/iPad/i) != null) ||
+            //Detect iPhone
+            (navigator.platform.indexOf('iPhone') != -1) ||
+            //Detect iPod
+            (navigator.platform.indexOf('iPod') != -1)
+        );
+    }
+
+    var _clickEvent = window.Interactivity.getClickEvent(),
+        _bindTouchcancel = function(target) {};
+
+    window.android = {
+        isAndroidDevice: false,
+        search: {},
+        versions: {
+            ICE_CREAM_SANDWICH: 14,
+            ICE_CREAM_SANDWICH_MR1: 15,
+            JELLY_BEAN: 16,
+            JELLY_BEAN_MR1: 17,
+            JELLY_BEAN_MR2: 18,
+            KITKAT: 19
+        }
+    };
+
+    // highlight search terms
+    window.android.search.highlight = function(q) {
+        // clear first
+        window.android.search.clear();
+        // then add highlighting
+        var terms = q.split(' ');
+        for (var pos in terms) {
+            var regex = new RegExp(terms[pos], 'ig');
+            $('body').highlightRegex(regex);
+        }
+    };
+
+    // clear highlighted terms
+    window.android.search.clear = function(q) {
+        $('body').highlightRegex();
+    };
+
+    var _hashParams = {};
+    var _queryStringParams = {};
+
+    function _getqueryString() {
+        var hash_array = location.search.substring(1).split('&');
+        for (var i = 0; i < hash_array.length; i++) {
+            _queryStringParams[hash_array[i].split('=')[0]] = hash_array[i].split('=')[1];
+        }
+
+        console.log(_queryStringParams);
+    }
+
+    function _enableUDInteractivity() {
+
+        var term = _queryStringParams['enableUDInteractivity'];
+        if (typeof term != 'undefined' && term != null && term.length > 0) {
+            $(".media.ud").each(function() {
+                $(this).parent().css("display", "none");
+            });
+        }
+
+    }
+
+    function _getHashParams() {
+        var hash_array = location.hash.substring(1).split('&');
+        for (var i = 0; i < hash_array.length; i++) {
+            _hashParams[hash_array[i].split('=')[0]] = hash_array[i].split('=')[1];
+        }
+    }
+
+    function _runSearchFromParams() {
+        var term = _hashParams['search'];
+        if (typeof term != 'undefined' && term != null && term.length > 0) {
+            window.android.search.highlight(term + '');
+        } else {
+            window.android.search.clear();
+        }
+    }
+
+    function _checkAndroidParams() {
+        var version = _hashParams['android_version'];
+        if (typeof version != 'undefined' && version != null) {
+
+            window.android.isAndroidDevice = true;
+
+            if (version == window.android.versions.KITKAT) {
+                _clickEvent = 'touchend';
+                _bindTouchcancel = function(target) {
+                    $(target).on('touchcancel', function(event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    });
+                };
+            }
+        }
+    }
+
+    window.onhashchange = function() {
+        _getHashParams();
+        _runSearchFromParams();
+    };
+
+    // get hash params at loading
+    _getHashParams();
+
+    // run seach at loading
+    _runSearchFromParams();
+
+    // get query string params at loading
+    _getqueryString();
+
+    // Enable UD Interactivity if required
+    _enableUDInteractivity();
+
+
+    // detect version
+    _checkAndroidParams();
+
+    // LOCAL STORAGE
+    function save(key, value) {
+        if (localStorage) {
+            localStorage.setItem(key, value);
+        }
+    }
+
+    function get(key) {
+        if (localStorage) {
+            return localStorage.getItem(key);
+        }
+    }
+
+    var appelmediaClass = 'appelmedia',
+        audioplaying = false;
+
+    function _addToggleLegend($content) {
+        $content.append('<a class=\'toggle-legend\'></a>');
+    }
+
+    _addToggleLegend($('.' + appelmediaClass).find('div.image, div.calque, div.analyse, div.plan'));
+
+    function _playAudio($target, evt) {
+        if ($target.hasClass(appelmediaClass)) {
+            audioplaying = true;
+
+            // ANDROID, WINDOWS, IPAD
+            if (window.JSInterface != undefined) {
+                var html = $($target.children('.audio')).html();
+                var src = $target.find('audio').children('source').attr('src');
+                try {
+                    window.JSInterface.audio(src, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.audio(src);
+                }
+            }
+            // WEB
+            else {
+
+                $('body').append(
+                    '<div id=\'audiotag\' style=\'position:relative;width:300px;z-index:1000;top:' + $target.position().top + 'px;background-color:yellow;margin:auto\'>' + $($target.children('.audio')).html() + '</div>'
+                );
+
+                var $audio = $('#audiotag');
+                $audio.on(_clickEvent, function(evt) {
+                    evt.stopPropagation();
+                });
+                $audio.children('audio')[0].play();
+            }
+
+            evt.stopPropagation();
+        }
+    }
+
+    function _playVideo($target, evt) {
+        var html = $($target.children('.video')).html();
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            var src = $target.find('video').children('source').attr('src');
+            try {
+                window.JSInterface.video(src, html, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.video(src, html);
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $video = $contents.find('video');
+
+            if ($video.length === 1) {
+                $video
+                    .on(_clickEvent, function() {
+                        evt.stopPropagation();
+                    })
+                    .on('loadeddata', function() {
+                        $video[0].play();
+                    });
+
+                $video[0].load();
+            }
+        }
+
+        evt.stopPropagation();
+    }
+
+    function _getIframe(html) {
+        var $contents = $('.extract iframe').contents();
+        $contents.find('html').html(html);
+        $contents.find('head').append('<link href=\'css/interactivity_popup.css\' rel=\'stylesheet\' type=\'text/css\' />');
+        $('.extract').show();
+        return $contents;
+    }
+
+    function _getMediaDimensions($target) {
+        var $media = $target.find('.media');
+        if ($media && $media.length > 0) {
+            return {
+                width: $media.data('width') || $media.width(),
+                height: $media.data('height') || $media.height()
+            };
+        } else {
+            return {
+                width: 0,
+                height: 0
+            };
+        }
+    }
+
+    function _analyseImages($target, evt) {
+        var html = $target.html();
+        var dimensions = _getMediaDimensions($target);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            if (window.android.isAndroidDevice) {
+
+                try {
+                    window.JSInterface.analyse_images(html, dimensions.width, dimensions.height, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.analyse_images(html, dimensions.width, dimensions.height);
+                }
+            } else {
+
+                try {
+                    window.JSInterface.analyse_images(html, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.analyse_images(html);
+                }
+
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $body = $contents.find('body');
+
+            $body.find('div.media').animate({ 'opacity': 1.0 }, 'slow', 'linear');
+            $body.find('img').animate({ opacity: 1 }, 'slow', 'linear');
+            $body.find('.anim').remove();
+
+            // Center content
+            window.Interactivity.centerContent($body.find('.media'), $('.extract iframe'));
+
+            // Toggle images
+            window.Interactivity.bindTriggerDisplay($body, 'appelanalyse', 'analyse');
+
+            // Toggle Legend
+            window.Interactivity.bindToggleLegends($contents);
+        }
+        evt.stopPropagation();
+    }
+
+    
+    function _download($target, evt) {
+        var url = $target.find('a').attr('href');
+
+        if (window.JSInterface != undefined) {
+            try {
+                window.JSInterface.download(url, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.download(url);
+            }
+        }
+
+        evt.stopPropagation();
+    }
+
+    function _zoomImage($target, evt) {
+        var html = $target.html();
+        var dimensions = _getMediaDimensions($target);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            if (window.android.isAndroidDevice) {
+
+                try {
+                    window.JSInterface.zoom_image(html, dimensions.width, dimensions.height, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.zoom_image(html, dimensions.width, dimensions.height);
+                }
+
+
+            } else {
+                try {
+                    window.JSInterface.zoom_image(html, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.zoom_image(html);
+                }
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $body = $contents.find('body');
+
+            $contents.find('img').animate({
+                opacity: 1
+            }, 'slow', 'linear');
+            $contents.find('.anim').remove();
+
+            // Center content
+            window.Interactivity.centerContent($body.find('.media'), $('.extract iframe'));
+
+            // Toggle Legend
+            window.Interactivity.bindToggleLegends($contents);
+        }
+        evt.stopPropagation();
+    }
+
+    function _zoomImagepdf2fl($target, evt) {
+        var html = $target.html();
+        var dimensions = _getMediaDimensions($target);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+			// In popin src starts with "../../assets". 
+			// But in ressources.xml it starts with "assets"
+			// Replace for image call inside popin
+			html = html.replace("img src=\"../../assets", "<img src=\"assets");
+			
+            if (window.android.isAndroidDevice) {
+                try {
+                    window.JSInterface.zoom_image(html, dimensions.width, dimensions.height, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.zoom_image(html, dimensions.width, dimensions.height);
+                }
+
+
+            } else {
+                try {
+                    window.JSInterface.zoom_image(html, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.zoom_image(html);
+                }
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $body = $contents.find('body');
+
+            $contents.find('img').animate({
+                opacity: 1
+            }, 'slow', 'linear');
+            $contents.find('.anim').remove();
+
+            // Center content
+            window.Interactivity.centerContent($body.find('.media'), $('.extract iframe'));
+
+            // Toggle Legend
+            window.Interactivity.bindToggleLegends($contents);
+        }
+        evt.stopPropagation();
+    }	
+    function _openCalques($target, evt) {
+        var html = $target.html();
+        var dimensions = _getMediaDimensions($target);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            if (window.android.isAndroidDevice) {
+
+                try {
+                    window.JSInterface.calques(html, dimensions.width, dimensions.height, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.calques(html, dimensions.width, dimensions.height);
+                }
+
+            } else {
+
+                try {
+                    window.JSInterface.calques(html, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.calques(html);
+                }
+
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $body = $contents.find('body');
+
+            $body.find('div.media').animate({ 'opacity': 1.0 }, 'slow', 'linear');
+            $body.find('img').animate({ opacity: 1 }, 'slow', 'linear');
+            $body.find('.anim').remove();
+
+            // Center content
+            window.Interactivity.centerContent($body.find('.media'), $('.extract iframe'));
+
+            // Toggle images
+            window.Interactivity.bindTriggerDisplay($body, 'appelcalque', 'calque');
+
+            // Toggle Legend
+            window.Interactivity.bindToggleLegends($contents);
+        }
+        evt.stopPropagation();
+    }
+
+    function _openPlans($target, evt) {
+        var html = $target.html();
+        var dimensions = _getMediaDimensions($target);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            if (window.android.isAndroidDevice) {
+
+                try {
+                    window.JSInterface.plans(html, dimensions.width, dimensions.height, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.plans(html, dimensions.width, dimensions.height);
+                }
+            } else {
+
+                try {
+                    window.JSInterface.plans(html, $target.attr('id'));
+                } catch (e) {
+                    window.JSInterface.plans(html);
+                }
+            }
+        }
+        // WEB
+        else {
+            var $contents = _getIframe(html),
+                $body = $contents.find('body');
+
+            $body.find('div.media').animate({ 'opacity': 1.0 }, 'slow', 'linear');
+
+            // Center content
+            window.Interactivity.centerContent($body.find('.media'), $('.extract iframe'));
+
+            // Toggle plans
+            var $plans = $body.find('div.media.plans').children().not('.anim'),
+                $currentPlan = null;
+
+            $plans.find('img').css({
+                opacity: 1
+            });
+
+            function nextPlan() {
+                if ($currentPlan == null || $currentPlan.next().length == 0) {
+                    $currentPlan = $($plans.get(0));
+                    $plans.css({
+                        opacity: 0
+                    });
+                    $currentPlan.css({
+                        opacity: 1
+                    });
+                } else {
+                    $currentPlan = $currentPlan.next();
+                    $currentPlan.animate({
+                        opacity: 1
+                    }, 'fast', 'linear');
+                }
+            }
+
+            $body.find('div.media.plans').on(_clickEvent, function() {
+                nextPlan();
+            });
+
+            nextPlan();
+
+            // Toggle legends
+            window.Interactivity.bindToggleLegends($contents);
+        }
+    }
+
+    function _openPDF($target, evt) {
+        var hrefs = '';
+
+        $target.children('.pdf').find('a').each(function() {
+            hrefs += ';' + $(this).attr('href');
+        });
+
+        // remove leading ;
+        hrefs = hrefs.substring(1);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+
+            try {
+                window.JSInterface.pdf(hrefs, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.pdf(hrefs);
+            }
+        }
+        // WEB
+        else {
+            alert('pdf: ' + hrefs);
+        }
+        evt.stopPropagation();
+    }
+
+    function _openHTML($target, evt) {
+        var href = $target.find('a').attr('href');
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            try {
+                window.JSInterface.html(href, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.html(href);
+            }
+        }
+        // WEB
+        else {
+            _displayHtmlPage(href);
+        }
+
+        evt.stopPropagation();
+    }
+
+    function _openUD($target, evt) {
+
+        var href = window.location.href;
+        var ud = $target.find(".ud");
+        var style = $("#Layout").attr("style");
+        var scale = style.substring(style.lastIndexOf("-webkit-transform:scale(") + 24, style.lastIndexOf(");-ms-transform-origin"));;
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            try {
+                window.JSInterface.ud(href, ud.attr('data-top'), ud.attr('data-left'), ud.attr('data-height'), ud.attr('data-width'), scale, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.ud(href, ud.attr('data-top'), ud.attr('data-left'), ud.attr('data-height'), ud.attr('data-width'), scale);
+            }
+        }
+        // WEB
+        else {
+            _displayHtmlPage(href);
+        }
+
+        evt.stopPropagation();
+    }
+
+    function _openAnnexe($target, evt) {
+        var hrefs = '';
+
+        $target.children('.annexe').find('a').each(function() {
+            hrefs += ';' + $(this).attr('href');
+        });
+
+        // remove leading ;
+        hrefs = hrefs.substring(1);
+
+        // ANDROID, WINDOWS, IPAD
+        if (window.JSInterface != undefined) {
+            try {
+                window.JSInterface.html(hrefs, $target.attr('id'));
+            } catch (e) {
+                window.JSInterface.html(hrefs);
+            }
+        }
+        // WEB
+        else {
+            hrefs = hrefs.split(';');
+
+            var index = 0,
+                _previousPage,
+                _nextPage,
+                length = hrefs.length;
+
+            // unbind events, avoid firing more than once
+            $('.extract .action.previous').unbind('click', _previousPage);
+            $('.extract .action.next').unbind('click', _nextPage);
+            $('.extract .action.previous, .extract .action.next').unbind('touchend');
+
+            _previousPage = function(event) {
+                index--;
+                if (index < 0) index = 0;
+                //alert('previous '+index);
+                _showHideHtmlButtons(index, length);
+                _displayHtmlPage(hrefs[index]);
+            };
+            _nextPage = function(event) {
+                index++;
+                if (index > (length - 1)) index = length - 1;
+                //alert('next '+index);
+                _showHideHtmlButtons(index, length);
+                _displayHtmlPage(hrefs[index]);
+            };
+
+            // switch pages
+            $('.extract .action.previous').on('click', _previousPage);
+            $('.extract .action.next').on('click', _nextPage);
+            // prevent swipe on touch
+            $('.extract .action.previous, .extract .action.next').on('touchend', function(event) {
+                event.preventDefault();
+            });
+
+            _displayHtmlPage(hrefs[index]);
+            _showHideHtmlButtons(index, length);
+        }
+        evt.stopPropagation();
+    }
+
+    function _showHideHtmlButtons(index, length) {
+        if (length == 1) {
+            $('.extract .action.previous, .extract .action.next').hide();
+        } else if (index <= 0) {
+            $('.extract .action.previous').hide();
+            $('.extract .action.next').show();
+        } else if (index >= (length - 1)) {
+            $('.extract .action.next').hide();
+            $('.extract .action.previous').show();
+        } else {
+            $('.extract .action.previous, .extract .action.next').show();
+        }
+    }
+
+    function _displayHtmlPage(href) {
+        var url = window.location.href;
+        url = url.substring(0, url.lastIndexOf('/')) + '/' + href;
+
+        if (!_isAppleDevice()) {
+            $('.extract').css('position', 'fixed');
+        }
+
+        $('.extract').show();
+        // only show iframe when content is loaded
+        $('.extract iframe').get(0).src = 'about:blank';
+        $('.extract iframe').hide();
+        $('.extract iframe').get(0).src = url;
+        $('.extract iframe').load(function() {
+            // avoid seing glitches
+            setTimeout(function() { $('.extract iframe').show() }, 1000);
+        });
+    }
+
+    /*
+     ************** QCM
+     */
+    var QCM = [];
+
+    function loadQCMState() {
+        // go through all QCM lines and load state
+        $('.qcm').each(function(pos, elem) {
+            var results = QCM[pos];
+            $(elem).find('.' + appelmediaClass).each(function(pos2, elem2) {
+                var result = results[pos2];
+                var $elem = $(this);
+                /*if(result.selected) {
+                  $(this).addClass('selected');
+                }
+                if(result.error) {
+                  $(this).addClass('error');
+                  setTimeout(function() {
+                    $elem.removeClass('error selected');
+                  }, 1500);
+                }*/
+                if (result.success) {
+                    $(this).addClass('success');
+                }
+            });
+        });
+    }
+
+    function saveQCMState() {
+        QCM = [];
+        $('.qcm').each(function(pos, elem) {
+            var results = [];
+            $(elem).find('.' + appelmediaClass).each(function() {
+                var result = { selected: false, success: false, error: false };
+                if ($(this).hasClass('selected')) {
+                    result.selected = true;
+                }
+                if ($(this).hasClass('error')) {
+                    result.error = true;
+                }
+                if ($(this).hasClass('success')) {
+                    result.success = true;
+                }
+                results.push(result);
+            });
+            QCM.push(results);
+        });
+        // save to localStorage
+        return window.android.qcm.saveQCM(QCM);
+    }
+
+    function selectQCM($target, evt) {
+        var $qcm = $target.parent();
+        // need a qcm
+        if (!$qcm.hasClass('qcm')) return;
+
+        // set current zone as selected
+        $target.toggleClass('selected').removeClass('success error');
+        // others are not selected (only ONE selected at a time)
+        $target.siblings().removeClass('selected success error');
+
+        evt.stopPropagation();
+    }
+
+    function validateQCM($target, evt) {
+        // check all qcms
+        $('.qcm').each(function() {
+            var $answers = $(this).find('.' + appelmediaClass);
+            // first, remove error classes
+            $answers.removeClass('error');
+
+            var $correct = $(this).find('.' + appelmediaClass + '.qcm-vrai');
+            var $selected = $(this).find('.' + appelmediaClass + '.selected');
+            // no response
+            if ($selected.length == 0) {
+                /*$answers.addClass('error');
+                setTimeout(function() {
+                  $(this).removeClass('error');
+                }, 1500);*/
+            }
+            // make sure right answer
+            else if ($selected.length == 1) {
+                if ($selected.is($correct)) {
+                    $selected.addClass('success');
+                } else {
+                    $selected.addClass('error');
+                    setTimeout(function() {
+                        $selected.removeClass('error selected');
+                    }, 1500);
+                }
+            }
+        });
+
+        evt.stopPropagation();
+
+        // save to localStorage
+        save('qcm', saveQCMState());
+    }
+
+    window.android.qcm = {
+        values: {},
+        reset: function() {
+            this.values = {};
+            this.values[window.location.pathname] = [];
+            QCM = this.values[window.location.pathname];
+        },
+        loadQCM: function(data) {
+            if (!data) {
+                this.values = {};
+            } else {
+                this.values = JSON.parse(data);
+            }
+
+            if (!this.values[window.location.pathname]) {
+                this.values[window.location.pathname] = [];
+            }
+            QCM = this.values[window.location.pathname];
+        },
+        saveQCM: function(data) {
+            this.values[window.location.pathname] = data;
+            QCM = this.values[window.location.pathname];
+            return JSON.stringify(this.values);
+        }
+    };
+    window.android.qcm.load = function(data) {
+        window.android.qcm.loadQCM(data);
+        loadQCMState();
+    };
+    window.android.qcm.save = function() {
+        // ANDROID
+        if (window.JSInterface != undefined) {
+            window.JSInterface.save_qcm(saveQCMState());
+        }
+    };
+
+
+    // load QCM state if any
+    try {
+        var data = get('qcm');
+        window.android.qcm.loadQCM(data);
+        if (data) {
+            loadQCMState();
+        }
+    } catch (err) {
+        //$('body').html(err.toString());
+        window.android.qcm.reset();
+    }
+
+    // add anim on interactivity
+    $('.' + appelmediaClass).not('.qcm-vrai, .qcm-faux').append('<div class=\'anim\'></div>');
+
+    // add iframe content window for html extracts
+    $('body').append('<div class=\'extract\'><a class=\'action close\'></a><a class=\'action next\'></a><a class=\'action previous\'></a><iframe src=\'\' width=\'100%\' height=\'100%\'/></div>');
+    $('.extract .action.next, .extract .action.previous').hide();
+    $('.extract .action.close').on(_clickEvent, function(event) {
+        if (event.type == 'click') {
+            $(this).parent().hide();
+        }
+
+        // unbind resize popup
+        $(window).unbind('resize.center');
+
+        var $video = $('.extract iframe').contents().find('video');
+        if ($video.length > 0) {
+            $video[0].pause();
+            $video.remove();
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        return false;
+    });
+
+    // add validation box for QCM
+    $('.qcm > .' + appelmediaClass).each(function() {
+        $(this).append('<div class=\'validation\'></div>');
+    });
+
+    _bindTouchcancel($('body'));
+    $('body').on(_clickEvent, function(evt) {
+        if (audioplaying) {
+            audioplaying = false;
+
+            // ANDROID, WINDOWS, IPAD
+            if (window.JSInterface != undefined) {
+                window.JSInterface.close();
+            }
+        }
+
+        if ($('#audiotag').length > 0) {
+            $('#audiotag').children('audio')[0].pause();
+            $('#audiotag').remove();
+        }
+    });
+
+    _bindTouchcancel($('.' + appelmediaClass));
+    $('.' + appelmediaClass)
+        .on(_clickEvent, function(evt) {
+            // targeted element
+            var $target = $(evt.target);
+
+            // click on anim, retrieve parent as target
+            if ($target.hasClass('anim') || $target.hasClass('validation')) {
+                $target = $target.parent();
+            } else if (!$target.hasClass(appelmediaClass)) {
+                $target = $target.parents('.' + appelmediaClass);
+            }
+
+            // ***************** AUDIO
+            if ($target.children('.audio').length > 0 && $target.find('audio')) {
+                _playAudio($target, evt);
+            }
+
+            // ******************** VIDEO
+            else if ($target.children('.video').length > 0 && $target.find('video')) {
+                _playVideo($target, evt);
+            }
+
+            // ******************** TEXTE CACHE
+            else if ($target.children('.media.textecache').length > 0) {
+                var $elem = $target.children('.media.textecache');
+
+                var classes = $elem.attr('class').split(' ');
+                if (classes.length == 3) {
+                    $elem = $(document.getElementById(classes[2]));
+                }
+
+                $elem.show();
+                $elem.on(_clickEvent, function() {
+                    $elem.hide();
+                });
+            }
+
+            // ******************** IMAGE (zoom image + legende)
+            else if ($target.children('.media.image').length > 0 && $target.find('img').length > 0) {
+                // add animation on target
+                $target.addClass('test');
+                $target.addClass('animated_div');
+
+                _zoomImage($target, evt);
+            }
+
+            // ******************** PDF2FLIMAGE (zoom image + legende) (Publilog for calling in popin)
+            else if ($target.children('.media.pdf2flimage').length > 0 && $target.find('img').length > 0) {
+                // add animation on target
+                $target.addClass('test');
+                $target.addClass('animated_div');
+
+                _zoomImagepdf2fl($target, evt);
+            }
+			
+            // ******************** ANALYSES D'IMAGES
+            else if ($target.children('.media.analyses').length > 0) {
+                // add animation on target
+                $target.addClass('test');
+                $target.addClass('animated_div');
+
+                _analyseImages($target, evt);
+            }
+
+            // ******************** FILES
+            else if ($target.children('.media.file').length > 0) {
+                _download($target, evt);
+            }
+
+            // ******************** HTML
+            else if ($target.children('.media.anim').length > 0 || $target.children('.media.exerciser').length > 0) {
+                _openHTML($target, evt);
+            }
+
+            // ******************** ANNEXE
+            else if ($target.children('.media.annexe').length > 0) {
+                _openAnnexe($target, evt);
+            }
+
+            // ******************** PDF
+            else if ($target.children('.media.pdf').length > 0) {
+                _openPDF($target, evt);
+            }
+
+            // ******************** UNITE DOCUMENTAIRE
+            else if ($target.children('.media.ud').length > 0) {
+                _openUD($target, evt);
+            }
+
+
+
+            // ******************** PLANS
+            else if ($target.children('.media.plans').length > 0) {
+                // add animation on target
+                $target.addClass('test');
+                $target.addClass('animated_div');
+
+                _openPlans($target, evt);
+            }
+
+            // ******************** CALQUES
+            else if ($target.children('.media.calques').length > 0) {
+                // add animation on target
+                $target.addClass('test');
+                $target.addClass('animated_div');
+
+                _openCalques($target, evt);
+            }
+
+            // ******************** QCM
+            else if ($target.parent().hasClass('qcm')) {
+                selectQCM($target, evt);
+            } else if ($target.hasClass('qcm-valider')) {
+                validateQCM($target, evt);
+            } else {
+                $target.text($target.children('.media').className);
+            }
+            return false;
+
+        });
+		
+		
+});
+//]]>

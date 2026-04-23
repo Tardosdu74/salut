@@ -1,0 +1,354 @@
+/*
+ * postMessageInterface.js 1.12
+ *
+ * Listem parents messages :
+ *       container-size, set-body-style, apply-ud, screenshot
+ *       execute-callback
+ * 
+ * if querystring includes interface = postMessage
+ *  Replace window.JSInterface methods and route them via post messages
+ *  in order to bypass cross domain problems (used by educadhoc V8 demo + freemium and educadhoc v9+ )
+ * 
+ * includes :
+ *    audio
+ *    download
+ *    close
+ *    html
+ *    ud
+ *    video
+ *    pdf
+ *    zoom_image
+ *    saveContext
+ *    loadContext
+ */
+
+try {
+  var parts = location.hostname.split('.');
+  parts = parts.slice(Math.max(parts.length - 2, 0));
+  var upperleveldomain = parts.join('.'); // 'hachette-livre.fr' or 'educadhoc.fr'
+  document.domain = upperleveldomain
+} catch(e) {
+  // protocol file case
+  console.error('PostMessageInterface - impossible de changer le domain', e)
+}
+
+try {
+  if (document && document.addEventListener) {
+    document.addEventListener("DOMContentLoaded", function(event) {
+      // to not overwrite document.onload / window.onload
+      // fix zoom in ud with touchAction = none
+      document.body.style.touchAction = null
+    })
+  }
+} catch(e) {
+  console.error('PostMessageInterface - try to overwrite body css', e)
+}
+
+/* get querystring param*/
+function getParameterByName(name) {
+  var match = RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+  return match && decodeURIComponent(match[1].replace(/\+/g, ' '));
+}
+
+/* 
+  postMessage listener
+  eventType managed : container-size, set-body-style, apply-ud, screenshot
+*/
+function handleMessage(e) {
+  var t = e.data.eventType;
+  if (t === "container-size") {
+    var n = e.data.params.width
+      , o = e.data.params.height
+      , p = e.data.params.double
+      , q = e.data.params.index;
+    adaptContentSize(n, o, p, q)
+  } else if (t === "set-body-style") {
+    setBodyStyle(e.data.params.properties)
+  } else if (t === "set-html-style") {
+    setHtmlStyle(e.data.params.properties)
+  } else if (t === "apply-ud") {
+    applyUd(
+      e.data.params.top,
+      e.data.params.left,
+      e.data.params.width,
+      e.data.params.height,
+      e.data.params.scale,
+      e.data.params.cheight,
+      e.data.params.cwidth
+    )
+  } else if (t === 'screenshot') {
+    screenshot(e.data.params.index, e.data.params.double)
+  } else if(t === 'execute-callback') {
+    callbackManager.applyCallback(e.data.params.cbId, e.data.params.cbParams);
+  } else if (t === 'inject-script') {
+    injectScript(e.data.data);
+  } else if (t === 'get-html-infos') {
+    var viewportContent = document.head.getElementsByTagName("meta").viewport ? document.head.getElementsByTagName("meta").viewport.content : null
+    var bodyRect = document.body.getBoundingClientRect()
+    var bodyPosition = {
+      left: bodyRect.left,
+      top: bodyRect.top,
+      width: document.body.offsetWidth ? document.body.offsetWidth : document.body.scrollWidth,
+      height: document.body.offsetHeight ? document.body.offsetHeight : document.body.scrollHeight
+    }
+    parent.postMessage(
+      {
+        eventType: 'get-html-infos-callback',
+        params: {
+          viewportContent: viewportContent,
+          bodyPosition: bodyPosition
+        }
+      }, '*')
+  } else if (t === 'hermione-context') {
+    window.hermioneContext = e.data.data;
+  }
+}
+
+function injectScript({ src, injectIn, mimeType, metadata}) {
+  if (isMyScriptLoaded(src)) return ;
+
+  var target = document.querySelector(injectIn);
+  var element = document.createElement('script');
+  element.src = src;
+  element.type = mimeType;
+
+  target.append(element);
+}
+
+function isMyScriptLoaded(src) {
+  if (!src) return false;
+  var scripts = document.getElementsByTagName('script');
+  for (var i = scripts.length; i--;) {
+    if (scripts[i].src == src) return true;
+  }
+  return false;
+}
+
+function setBodyStyle(p) {
+  var s = document.body.style
+  for (var i = 0; i < p.length; i++) {
+    s[p[i].key] = p[i].value
+  }
+}
+
+function setHtmlStyle(p) {
+  var s = document.documentElement.style
+  for (var i = 0; i < p.length; i++) {
+    s[p[i].key] = p[i].value
+  }
+}
+
+function applyUd(t, l, w, h, s, ch, cw) {
+  var html = document.documentElement
+  var body = document.body
+  var viewport = document.head.getElementsByTagName("meta").viewport
+  viewport.content = "width=" + w + ",height=" + h
+  var ratioCWH = cw / ch, ratioWH = w / h
+  var scale = Math.min(ratioCWH > ratioWH ? ch / h : cw / w, 3)
+  var left = (cw - w * scale) / 2
+  var top = (ch - h * scale) / 2
+  var d = body.style
+  d.transform = "scale(" + scale + ")"
+  d.margin = "0",
+    d.position = "absolute",
+    d.left = left + "px",
+    d.top = top + "px",
+    d.width = w + "px",
+    d.height = h + "px"
+  d.overflow = "hidden"
+  d.transformOrigin = "0px 0px"
+  html.style.overflow = "hidden"
+  setTimeout(
+    function () {
+      $('body').animate({ scrollTop: t, scrollLeft: l }, 0)
+    }, 100)
+}
+
+function adaptContentSize(e, t, double, index) {
+  var n = 1
+    , o = e
+    , a = t
+    , i = 0
+    , r = 0
+    , c = document.head.getElementsByTagName("meta").viewport ? document.head.getElementsByTagName("meta").viewport.content : null
+    , l = document.body
+    , d = l.style;
+  if (c) {
+    var s = /width=([\d]+)/
+      , g = /height=([\d]+)/
+    if (s.test(c) && g.test(c)) {
+      i = c.match(s)[1],
+        r = c.match(g)[1]
+      var u = o / a
+        , w = i / r
+        , n = u > w ? a / r : o / i
+      d.transform = "scale(" + n + ")";
+      d.transformOrigin = "0 0";
+      var m = (o - i * n) / 2
+        , h = (a - r * n) / 2;
+      d.margin = "0",
+        d.position = "absolute",
+        d.left = m + "px",
+        d.top = h + "px",
+        d.width = i + "px",
+        d.height = r + "px"
+      if (double && index == 0) {
+        d.right = "0px"
+        d.left = "auto"
+        d.transformOrigin = i + "px 0px"
+      } else if (double && index == 1) {
+        d.left = "0px"
+      }
+    } else if (s.test(c)) {
+      /** fix long page scroll for legacy - (example : 9782012369740 - Maths Explicites CM1 - Fichier élève - Ed. 2016) **/
+      var pageLongueDivs = document.getElementsByClassName('pagelongue')
+      if (pageLongueDivs.length > 0) {
+        pageLongueDivs[0].style.overflow = 'auto';
+      }
+      /** end specific fix **/
+      var i = c.match(s)[1]
+      var u = o / a
+        , w = i / r
+        , n = u > w ? a / r : o / i
+      if (n > 1) {
+        n = 1
+      } 
+      d.transform = "scale(" + n + ")";
+      d.transformOrigin = "0 0";
+      var m = (o - i * n) / 2
+      var ratioHeight = (1 / n)
+      d.position = "absolute",
+      d.left = m + "px",
+      d.top = 0 + "px",
+      d.width = i + "px",
+      d.height = t * ratioHeight + "px"
+   }
+  }
+}
+
+function screenshot(i, double) {
+  try {
+    // reset scale before canvas generation ( will be restored by the client )
+    document.body.style.transform = ''
+    document.body.style.position = 'relative'
+    document.body.style.top = 'auto'
+    document.body.style.left = 'auto'
+    document.body.style['transform-origin'] = '0px 0px'
+    html2canvas(document.body, { scale: 2 }).then(function (canvas) {
+      parent.postMessage({ eventType: 'screenshot-ready', b64: canvas.toDataURL('image/jpeg'), index: i, double: double }, '*')
+    })
+  } catch (e) {
+    console.error(e)
+  }
+}
+
+/* JSInterface callback manager  */
+var callbackManager = {
+  callbacksCount : 1,
+  callbacks : {},
+  
+  // Called by message listener
+  applyCallback : function (callbackId, callbackParams) {
+      try {
+          var callback = callbackManager.callbacks[callbackId];
+          if (!callback || typeof callback !== "function") return;
+          callback.apply(null,callbackParams);
+          delete callbackManager.callbacks[callbackId];
+      } catch(e) {
+        console.log(e);
+      }
+  },
+  
+  // add a call back and get a callback id
+  addCallback : function (callback) {
+      var callbackId = callbackManager.callbacksCount++;
+      callbackId = "cb"+callbackId;
+      callbackManager.callbacks[callbackId] = callback;
+      return callbackId;      
+  }
+  
+};
+
+// document.domain = "hachette-livre.fr",
+window.addEventListener("message", handleMessage, !1)
+
+// Apply JSInterface wrapper only if specified in query string : interface=postMessage 
+var interfaceMode = getParameterByName('interface');
+console.log('interface mode = '+interfaceMode);
+
+if (interfaceMode === 'postMessage') {
+  console.log("set JSInterface in postmessage mode");
+  window.JSInterface = {
+    audio: function (src, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'audio', id: id, src: src }, '*')
+    },
+    download: function (url, id) {
+      parent.postMessage({ eventType: 'download', url: url, id: id }, '*')
+    },
+    close: function () {
+      parent.postMessage({ eventType: 'closeResource' }, '*')
+    },
+    html: function (src, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'html', id: id, src: src }, '*')
+    },
+    ud: function (src, top, left, height, width, scale, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'ud', id: id, src: src, top: top, left: left, height: height, width: width, scale: scale }, '*')
+    },
+    video: function (src, html, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'video', html: html, id: id, src: src }, '*')
+    },
+    pdf: function (src, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'pdf', id: id, src: src }, '*')
+    },
+    zoom_image: function (src, id) {
+      parent.postMessage({ eventType: 'openResource', type: 'image', id: id, src: src }, '*')
+    },
+    saveContext: function (key, value, callback){
+      parent.postMessage({ eventType: 'saveContext', key: key, value: value, cbId : callbackManager.addCallback(callback) }, '*')
+    },
+    loadContext: function (key, callback){
+      parent.postMessage({ eventType: 'loadContext', key: key, cbId : callbackManager.addCallback(callback) }, '*')
+    },
+    getUserProfile: function(callback) {
+      parent.postMessage({ eventType: 'getUserProfile', cbId: callbackManager.addCallback(callback)}, '*')
+    },
+    getEpubs: function (callback) {
+      parent.postMessage({ eventType: 'getEpubs', cbId: callbackManager.addCallback(callback)}, '*')
+    }
+  }
+  try {
+    // fix asset with window.JSInterface = window.parent.JSInterface when no cross domain (protocol file for example)
+    // AND fix cross domain error on assets with window.parent.JSInterface generating a crash
+    window.parentBackup = window.parent ? window.parent : {}
+    window.parent = {}
+
+    let keys = Object.keys(window.parentBackup)
+    if (!keys["postMessage"]) {
+      // key = ['0'] on online mode
+      let objectToInspect = window.parentBackup
+      let result = []
+
+      while (objectToInspect !== null) {
+        result = result.concat(Object.getOwnPropertyNames(objectToInspect))
+        objectToInspect = Object.getPrototypeOf(objectToInspect)
+      }
+      keys = result
+    }
+    for (const key of keys) {
+      if (typeof window.parentBackup[key] === 'function') {
+        window.parent[key] = (...args) => {
+          return window.parentBackup[key](...args)
+        }
+      } else {
+        window.parent[key] = window.parentBackup[key]
+      }
+    }
+    window.parent.JSInterface = window.JSInterface
+    console.log('PostMessageInterface - window.parent surchargé')
+  } catch(e) {
+    // cross domain error
+    console.error('PostMessageInterface - impossible de surcharger window.parent', e)
+  }
+} else {
+  console.log("let JSInterface in DOM mode");
+}

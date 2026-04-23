@@ -1,0 +1,15 @@
+@font-face{font-family:MyriadPro;src:url(../fonts/MyriadPro-Light.otf);font-weight:normal;font-style:normal;}
+@font-face{font-family:MyriadPro;src:url(../fonts/MyriadPro-LightIt.otf);font-weight:normal;font-style:italic;}
+@font-face{font-family:MyriadPro;src:url(../fonts/MyriadPro-Semibold.otf);font-weight:bold;font-style:normal;}
+@font-face{font-family:MyriadPro;src:url(../fonts/MyriadPro-SemiboldIt.otf);font-weight:bold;font-style:italic;}
+body, article, section, div {padding:0;margin:0;/* white-space:nowrap */}
+img {padding:0;margin:0;}
+article{position:absolute;left:0px;top:0px;white-space:nowrap;}
+section{position:absolute;left:0px;top:0px;white-space:nowrap;}
+a{text-decoration:none;color:inherit;}
+div.Background{z-index:-1;position:absolute;left:0px;top:0px;}
+.renvoi{z-index:2;}
+.appelmedia{z-index:2;cursor:pointer;}
+div.media{display:none;}
+.appelcalque{z-index:100;}
+.appelanalyse{z-index:100;}
